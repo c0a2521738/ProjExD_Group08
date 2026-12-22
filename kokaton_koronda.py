@@ -154,7 +154,7 @@ class Bird:
         screen.blit(self.image, self.rect)
 
 
-class Oni:
+class Oni:  
     """
     ときどき振り向く鬼のこうかとんに関するクラス
     状態はstudy（下を向いている），notice（振り向きかけ），look（振り向き）
@@ -257,6 +257,8 @@ def main():
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 return
+            if event.type == pg.KEYDOWN and  event.key == pg.K_LSHIFT:
+                bird.speed == 10
         screen.blit(field.image, (0, 0))
         oni.update(screen)
 

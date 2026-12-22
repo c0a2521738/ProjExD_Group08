@@ -213,6 +213,68 @@ class Oni:
         draw_text(screen, text, 44, color, (WIDTH // 2, 38))
 
 
+# 追加機能:障害物
+def hit_obstacle(bird_rect: pg.Rect, objs: pg.sprite.Group) -> bool:
+    """
+    こうかとんの足元と楕円形の障害物の衝突を判定する
+    引数1 bird_rect：こうかとんRect
+    引数2 objs：障害物のグループ
+    戻り値：衝突していればTrue
+    """
+    foot = pg.Rect(0, 0, 36, 30)  # 足元の当たり判定
+    foot.midbottom = bird_rect.midbottom
+    for obj in objs:
+        cx, cy = obj.rect.center
+        # 楕円の中心に一番近い足元の点が，楕円の内側かを調べる
+        dx = max(foot.left, min(cx, foot.right)) - cx
+        dy = max(foot.top, min(cy, foot.bottom)) - cy
+        a, b = obj.rect.width / 2, obj.rect.height / 2
+        if (dx / a) ** 2 + (dy / b) ** 2 <= 1:
+            return True
+    return False
+
+
+class Pond(pg.sprite.Sprite):
+    """
+    池に関するクラス
+    """
+    def __init__(self, center: tuple[int, int], size: tuple[int, int]):
+        """
+        楕円の池Surfaceを生成する
+        引数1 center：中心の座標
+        引数2 size：幅と高さ
+        """
+        super().__init__()
+        w, h = size
+        self.image = pg.Surface(size)
+        pg.draw.ellipse(self.image, (190, 180, 150), (0, 0, w, h))  # ふち
+        pg.draw.ellipse(self.image, (80, 170, 215), (6, 6, w-12, h-12))  # 水
+        pg.draw.ellipse(self.image, (150, 215, 240),
+                        (w//5, h//4, w//4, h//6))  # 水面の光
+        self.image.set_colorkey((0, 0, 0))
+        self.rect = self.image.get_rect(center=center)
+
+
+class Hole(pg.sprite.Sprite):
+    """
+    穴に関するクラス
+    """
+    def __init__(self, center: tuple[int, int], size: tuple[int, int]):
+        """
+        楕円の穴Surfaceを生成する
+        引数1 center：中心の座標
+        引数2 size：幅と高さ
+        """
+        super().__init__()
+        w, h = size
+        self.image = pg.Surface(size)
+        pg.draw.ellipse(self.image, (120, 85, 50), (0, 0, w, h))  # ふち
+        pg.draw.ellipse(self.image, (70, 50, 30), (5, 4, w-10, h-8))  # 壁
+        pg.draw.ellipse(self.image, (30, 20, 15), (5, 12, w-10, h-16))  # 底
+        self.image.set_colorkey((0, 0, 0))
+        self.rect = self.image.get_rect(center=center)
+
+
 class Result:
     """
     勝敗の表示に関するクラス
@@ -250,6 +312,19 @@ def main():
     field = Field()
     bird = Bird()
     oni = Oni()
+    # 追加機能:障害物 ここから
+    ponds = pg.sprite.Group(
+        Pond((280, 390), (130, 110)),
+        Pond((610, 395), (340, 90)),
+        Pond((915, 370), (130, 80)),
+    )
+    holes = pg.sprite.Group(
+        Hole((610, 275), (70, 44)),
+        Hole((500, 565), (70, 44)),
+        Hole((720, 475), (70, 44)),
+        Hole((925, 540), (90, 56)),
+    )
+    # 追加機能:障害物 ここまで
     clock = pg.time.Clock()
 
     while True:
@@ -260,13 +335,34 @@ def main():
             if event.type == pg.KEYDOWN and  event.key == pg.K_LSHIFT:
                 bird.speed == 10
         screen.blit(field.image, (0, 0))
+        ponds.draw(screen)  # 追加機能:障害物
+        holes.draw(screen)  # 追加機能:障害物
         oni.update(screen)
 
         sum_mv = bird.get_mv(key_lst)
         caught = oni.state == "look" and sum_mv != [0, 0]
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
+
+        # 追加機能:障害物(池) ここから
+        next_rect = bird.rect.copy()
+        next_rect.x += sum_mv[0] * bird.speed
+        if hit_obstacle(next_rect, ponds):
+            sum_mv[0] = 0
+            next_rect.x = bird.rect.x
+        next_rect.y += sum_mv[1] * bird.speed  # 横に動いた後の位置で調べる
+        if hit_obstacle(next_rect, ponds):
+            sum_mv[1] = 0
+        # 追加機能:障害物(池) ここまで
+
         bird.update(sum_mv, screen)
+
+        # 追加機能:障害物(穴) ここから
+        if hit_obstacle(bird.rect, holes):
+            pg.display.update()
+            time.sleep(0.3)  # 落ちたことが分かるように少し止める
+            bird.rect.midleft = (FIELD.left + 10, FIELD.centery)
+        # 追加機能:障害物(穴) ここまで
 
         # 鬼に見つかるか，触れたら終了
         if caught or bird.rect.colliderect(oni.rect.inflate(-40, -40)):

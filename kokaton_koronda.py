@@ -24,13 +24,27 @@ WORDS = "こうかとんがころんだ"
 STUDY_TIME = (3.5, 6.0)  # 背を向けている秒数の最小と最大
 NOTICE_TIME = 1.0  # 気づきかけの秒数
 LOOK_TIME = 2.0  # 振り向いている秒数
-
+TIME_LIMIT = 30       # 制限時間
+MAX_SCORE = 1000      # 最高得点
+PERFECT_TIME = 5      # 最高得点を獲得できる時間
 WHITE = (255, 255, 255)
 NAVY = (30, 40, 90)
 RED = (220, 40, 40)
 YELLOW = (240, 180, 0)
 GREEN = (50, 170, 70)
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+def calculate_score(elapsed_time: float) -> int:
+    """
+    クリアタイムから得点を計算する
+    引数 elapsed_time：クリアまでにかかった時間
+    戻り値：得点
+    """
+    score = MAX_SCORE * (TIME_LIMIT - elapsed_time) / (
+        TIME_LIMIT - PERFECT_TIME
+    )
+    return max(0, min(MAX_SCORE, int(score)))
+
 
 
 def load_image(number: int, scale: float, flip: bool = False) -> pg.Surface:
@@ -289,6 +303,7 @@ class Item(pg.sprite.Sprite):
         引数 player：自分
         """
 
+
     def protects(self, player: Player) -> bool:
         """
         鬼から隠してくれるかを返す
@@ -305,8 +320,7 @@ def make_items() -> list[Item]:
     """
     return []
 
-
-def play(screen: pg.Surface, clock: pg.time.Clock) -> bool:
+def play(screen: pg.Surface, clock: pg.time.Clock) -> tuple[bool, float]:
     """
     1回分のゲームを実行する
     引数1 screen：画面Surface
@@ -320,8 +334,15 @@ def play(screen: pg.Surface, clock: pg.time.Clock) -> bool:
     oni = Oni()
     gauge = Gauge()
     items = pg.sprite.Group(make_items())
+    start_time = pg.time.get_ticks() #クリアタイム表示
 
     while True:
+        # ゲーム開始からの経過時間を計算する（ミリ秒から秒に変換）
+        elapsed_time = (pg.time.get_ticks() - start_time) / 1000
+
+        # 制限時間の30秒を超えた場合、ゲームオーバーにする
+        if elapsed_time >= TIME_LIMIT:
+            return False, elapsed_time
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 pg.quit()
@@ -344,40 +365,85 @@ def play(screen: pg.Surface, clock: pg.time.Clock) -> bool:
         for item in pg.sprite.spritecollide(player, items, False):
             item.touch(player)
 
+        elapsed_time = (pg.time.get_ticks() - start_time) / 1000
+
+        # 背景画像を画面に描画する
         screen.blit(bg, (0, 0))
+
+        # 鬼が振り向いているとき、画面を暗くする
         if oni.state == "look":
             screen.blit(shade, FIELD)
+
+        # アイテムを画面に描画する
         items.draw(screen)
+
+        # プレイヤーと鬼のキャラクターを描画する
         screen.blit(player.image, player.rect)
         screen.blit(oni.image, oni.rect)
+
+        # 鬼の状態によって掛け声の文字色を変更する
         color = RED if oni.state == "look" else NAVY
+
+        # 鬼の掛け声を画面上部に表示する
         draw_text(screen, oni.call(), 44, color, (WIDTH // 2, 38))
-        gauge.draw(screen, oni)
+
+        # プレイヤーの経過時間を表示する
+        draw_text(screen, f"TIME: {elapsed_time:.1f}秒",
+                28, NAVY, (WIDTH - 120, 40))
+
+        # 画面を更新する
         pg.display.update()
 
         if caught:
-            return False
+            return False, elapsed_time
         if player.rect.colliderect(oni.rect.inflate(-40, -40)):
-            return True
+            return True, elapsed_time
         clock.tick(FPS)
 
 
-def show_result(screen: pg.Surface, clear: bool) -> None:
+def show_result(screen: pg.Surface, clear: bool,
+                elapsed_time: float) -> None:
     """
-    勝敗を表示して3秒待つ
-    引数1 screen：画面Surface
-    引数2 clear：クリアしたならTrue
+    勝敗、クリアタイム、得点を表示する
     """
-    number, text = (6, "タッチ成功！") if clear else (8, "みつかった！")
-    panel = pg.Rect(0, 0, 460, 400)
-    panel.center = (WIDTH // 2, 390)
+    panel = pg.Rect(0, 0, 600, 460)
+    panel.center = (WIDTH // 2, HEIGHT // 2)
+
     pg.draw.rect(screen, (255, 250, 230), panel, border_radius=24)
     pg.draw.rect(screen, NAVY, panel, 6, border_radius=24)
-    draw_text(screen, text, 56, RED, (panel.centerx, panel.top + 70))
-    image = load_image(number, 3.6)
-    screen.blit(image, image.get_rect(center=(panel.centerx, panel.top + 250)))
+
+    if clear:
+        score = calculate_score(elapsed_time)
+
+        draw_text(screen, "GAME CLEAR!", 52, GREEN,
+                  (panel.centerx, panel.top + 65))
+
+        draw_text(screen, f"クリアタイム: {elapsed_time:.2f}秒",
+                  32, NAVY, (panel.centerx, panel.top + 160))
+
+        draw_text(screen, f"SCORE: {score} / {MAX_SCORE}",
+                  40, RED, (panel.centerx, panel.top + 230))
+
+        image = load_image(6, 3.2)
+
+    else:
+        draw_text(screen, "GAME OVER!", 52, RED,
+                  (panel.centerx, panel.top + 65))
+
+        draw_text(screen, "30秒以内にゴールできませんでした",
+                  26, NAVY, (panel.centerx, panel.top + 160))
+
+        draw_text(screen, f"プレイ時間: {elapsed_time:.2f}秒",
+                  32, NAVY, (panel.centerx, panel.top + 230))
+
+        image = load_image(8, 3.2)
+
+    screen.blit(image, image.get_rect(
+        center=(panel.centerx, panel.top + 350)
+    ))
+
     pg.display.update()
-    pg.time.wait(3000)
+    pg.time.wait(4000)
 
 
 def main() -> None:
@@ -386,7 +452,9 @@ def main() -> None:
     """
     pg.display.set_caption("こうかとんがころんだ")
     screen = pg.display.set_mode((WIDTH, HEIGHT))
-    show_result(screen, play(screen, pg.time.Clock()))
+    # ゲームを実行し、クリア結果と経過時間を取得する
+    clear, elapsed_time = play(screen, pg.time.Clock())
+    show_result(screen, clear, elapsed_time)
 
 
 if __name__ == "__main__":

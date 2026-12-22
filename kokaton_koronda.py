@@ -160,7 +160,7 @@ class Oni:
     状態はstudy（下を向いている），notice（振り向きかけ），look（振り向き）
     """
     nums = {"study": 1, "notice": 0, "look": 2}  # 状態ごとの画像番号
-    secs = {"study": (3.5, 6.0), "notice": (1.0, 1.0), "look": (2.0, 2.0)}
+    secs = {"study": (2.0, 6.5), "notice": (0.5, 1.2), "look": (2.0, 2.0)} #振り向くまでの時間を定義する行
     nexts = {"study": "notice", "notice": "look", "look": "study"}
     words = "こうかとんがころんだ"
 
@@ -213,49 +213,6 @@ class Oni:
         draw_text(screen, text, 44, color, (WIDTH // 2, 38))
 
 
-class Gauge:
-    """
-    鬼が振り向くまでの時間を表すゲージに関するクラス
-    """
-    def __init__(self):
-        """
-        ゲージの位置を決める
-        """
-        self.rect = pg.Rect(0, 0, 420, 24)
-        self.rect.center = (WIDTH // 2, 90)
-
-    def update(self, oni: Oni, screen: pg.Surface):
-        """
-        残り時間をバーの長さと秒数で画面に転送する
-        引数1 oni：鬼
-        引数2 screen：画面Surface
-        """
-        left = (oni.life - oni.tmr) / 60  # 今の状態の残り秒数
-        if oni.state == "look":
-            ratio = left / Oni.secs["look"][1]
-            color = (220, 40, 40)
-            label = f"見ている！ あと{left:.1f}秒"
-        else:
-            if oni.state == "study":
-                left += Oni.secs["notice"][1]
-            ratio = left / (Oni.secs["study"][1] + Oni.secs["notice"][1])
-            if left > 2.5:
-                color = (50, 170, 70)
-            elif left > 1:
-                color = (240, 180, 0)
-            else:
-                color = (220, 40, 40)
-            label = f"振り向くまで {left:.1f}秒"
-
-        pg.draw.rect(screen, (255, 255, 255), self.rect.inflate(8, 8),
-                     border_radius=16)
-        pg.draw.rect(screen, (80, 90, 110), self.rect, border_radius=12)
-        bar = self.rect.copy()
-        bar.width = int(self.rect.width * min(ratio, 1))
-        pg.draw.rect(screen, color, bar, border_radius=12)
-        draw_text(screen, label, 22, (30, 40, 90), (WIDTH // 2, 130))
-
-
 class Result:
     """
     勝敗の表示に関するクラス
@@ -293,7 +250,6 @@ def main():
     field = Field()
     bird = Bird()
     oni = Oni()
-    gauge = Gauge()
     clock = pg.time.Clock()
 
     while True:
@@ -309,7 +265,6 @@ def main():
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
         bird.update(sum_mv, screen)
-        gauge.update(oni, screen)
 
         # 鬼に見つかるか，触れたら終了
         if caught or bird.rect.colliderect(oni.rect.inflate(-40, -40)):

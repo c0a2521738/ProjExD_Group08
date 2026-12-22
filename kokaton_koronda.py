@@ -315,17 +315,17 @@ def main():
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
 
-        # 追加機能:ダッシュ
-        # 左シフトが押されている かつ 止まっていない
-        # かつ スタミナ切れでない場合 True
+        # 追加機能:ダッシュ ここから
         dashing = (key_lst[pg.K_LSHIFT] and sum_mv != [0, 0]
-                   and not stamina.exhausted)
+                   and not stamina.exhausted)        # 左シフトが押されている and 止まっていない and スタミナ切れでない場合 True
         if dashing:
             bird.speed = Bird.dash_speed
         else:
             bird.speed = Bird.walk_speed
+        # 追加機能:ダッシュ ここまで
+    
         bird.update(sum_mv, screen)
-        stamina.update(dashing, bird, screen)
+        stamina.update(dashing, bird, screen)  # 追加機能:ダッシュ
 
         # 鬼に見つかるか，触れたら終了
         if caught or bird.rect.colliderect(oni.rect.inflate(-40, -40)):

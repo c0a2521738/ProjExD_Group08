@@ -244,10 +244,68 @@ class Result:
         screen.blit(self.image, self.image.get_rect(center=center))
 
 
+# 追加機能:アイテム
+class Star:
+    """
+    星アイテムに関するクラス
+    """
+    def __init__(self):
+        """
+        星Surfaceを生成し，コースに2個置く
+        """
+        self.image = pg.Surface((60, 60))
+        center = pg.math.Vector2(30, 30)
+        points = []
+        for i in range(10):  # 外側と内側の頂点を交互に並べる
+            radius = 30 if i % 2 == 0 else 13
+            points.append(center + pg.math.Vector2(0, -radius).rotate(36*i))
+        pg.draw.polygon(self.image, (255, 215, 0), points)
+        pg.draw.polygon(self.image, (200, 90, 0), points, 4)  # 花と見分けるための縁
+        self.image.set_colorkey((0, 0, 0))
+        self.rects = [self.image.get_rect(center=(450, 540)),
+                      self.image.get_rect(center=(760, 230))]
+        self.stock = 0  # 持っている星の数
+        self.life = 0  # 発動の残りフレーム数
+
+    def use(self):
+        """
+        星を1個発動する（発動中と0個のときは何もしない）
+        """
+        if self.stock > 0 and self.life == 0:
+            self.stock -= 1
+            self.life = 180  # 3秒間
+
+    def is_active(self) -> bool:
+        """
+        星が発動中かを調べる
+        戻り値：発動中ならTrue
+        """
+        return self.life > 0
+
+    def update(self, bird: Bird, screen: pg.Surface):
+        """
+        星の取得と残り時間を更新し，画面に転送する
+        引数1 bird：こうかとん
+        引数2 screen：画面Surface
+        """
+        for rect in self.rects[:]:  # 取った星を消すのでコピーで回す
+            if bird.rect.colliderect(rect):
+                self.rects.remove(rect)
+                self.stock += 1
+            else:
+                screen.blit(self.image, rect)
+        if self.life > 0:
+            self.life -= 1
+            pg.draw.circle(screen, (255, 215, 0), bird.rect.center, 60, 5)
+        draw_text(screen, f"星×{self.stock}（スペースで発動）", 24,
+                  (30, 40, 90), (150, 38))
+
+
 def main():
     pg.display.set_caption("こうかとんがころんだ")
     screen = pg.display.set_mode((WIDTH, HEIGHT))
     field = Field()
+    star = Star()  # 追加機能:アイテム
     bird = Bird()
     oni = Oni()
     clock = pg.time.Clock()
@@ -255,6 +313,9 @@ def main():
     while True:
         key_lst = pg.key.get_pressed()
         for event in pg.event.get():
+            # 追加機能:アイテム（スペースキーで発動）
+            if event.type == pg.KEYDOWN and event.key == pg.K_SPACE:
+                star.use()
             if event.type == pg.QUIT:
                 return
             if event.type == pg.KEYDOWN and  event.key == pg.K_LSHIFT:
@@ -263,7 +324,9 @@ def main():
         oni.update(screen)
 
         sum_mv = bird.get_mv(key_lst)
-        caught = oni.state == "look" and sum_mv != [0, 0]
+        # 追加機能:アイテム（発動中は見つからない）
+        caught = (oni.state == "look" and sum_mv != [0, 0]
+                  and not star.is_active())
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
         bird.update(sum_mv, screen)
@@ -275,6 +338,7 @@ def main():
             time.sleep(3)
             return
 
+        star.update(bird, screen)  # 追加機能:アイテム
         pg.display.update()
         clock.tick(60)
 

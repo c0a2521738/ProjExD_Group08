@@ -116,6 +116,9 @@ class Bird:
         pg.K_RIGHT: (+1, 0),
     }
 
+    walk_speed = 1  # 歩く速さ
+    dash_speed = 3  # 走る速さ
+
     def __init__(self):
         """
         こうかとん画像Surfaceを生成し，左のスタート位置に置く
@@ -126,7 +129,7 @@ class Bird:
         self.image = img
         self.rect = self.image.get_rect()
         self.rect.midleft = (FIELD.left + 10, FIELD.centery)
-        self.speed = 2
+        self.speed = self.walk_speed
 
     def get_mv(self, key_lst: list[bool]) -> list[int]:
         """
@@ -152,6 +155,52 @@ class Bird:
         self.rect.move_ip(self.speed*sum_mv[0], self.speed*sum_mv[1])
         self.rect.clamp_ip(FIELD)
         screen.blit(self.image, self.rect)
+
+
+# 追加機能:ダッシュ
+class Stamina:
+    """
+    スタミナに関するクラス
+    """
+    def __init__(self):
+        """
+        スタミナを満タンにし，ゲージRectを生成する
+        """
+        self.max_value = 50  # スタミナの最大値
+        self.cost = 1  # ダッシュ中に1フレームで減る量
+        self.recover = 0.5  # 1フレームで回復する量
+        self.value = self.max_value  # 現在の残量
+        self.exhausted = False  # 使い切って回復を待っているか
+        self.rect = pg.Rect(0, 0, 60, 8)
+
+    def update(self, dashing: bool, bird: Bird, screen: pg.Surface):
+        """
+        スタミナを増減し，ゲージを画面に転送する
+        引数1 dashing：ダッシュしているならTrue
+        引数2 bird：こうかとん
+        引数3 screen：画面Surface
+        """
+        if dashing:
+            self.value = max(self.value - self.cost, 0)
+        else:
+            self.value = min(self.value + self.recover,
+                             self.max_value)
+        if self.value == 0:
+            self.exhausted = True
+        elif self.value >= self.max_value / 2:  # 半分まで回復したら走れる
+            self.exhausted = False
+
+        # ゲージはこうかとんの頭上に出す
+        self.rect.midbottom = (bird.rect.centerx, bird.rect.top - 4)
+        bar = self.rect.copy()
+        bar.width = int(self.rect.width * self.value / self.max_value)
+        if self.exhausted:
+            color = (220, 40, 40)
+        else:
+            color = (0, 200, 255)
+        pg.draw.rect(screen, (255, 255, 255), self.rect.inflate(4, 4))  # 枠
+        pg.draw.rect(screen, (80, 90, 110), self.rect)
+        pg.draw.rect(screen, color, bar)
 
 
 class Oni:  
@@ -250,6 +299,7 @@ def main():
     field = Field()
     bird = Bird()
     oni = Oni()
+    stamina = Stamina()  # 追加機能:ダッシュ
     clock = pg.time.Clock()
 
     while True:
@@ -266,7 +316,19 @@ def main():
         caught = oni.state == "look" and sum_mv != [0, 0]
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
+
+        # 追加機能:ダッシュ ここから
+        # 左シフトを押して移動していて，回復待ちでなければダッシュする
+        dashing = (key_lst[pg.K_LSHIFT] and sum_mv != [0, 0]
+                   and not stamina.exhausted)
+        if dashing:
+            bird.speed = Bird.dash_speed
+        else:
+            bird.speed = Bird.walk_speed
+        # 追加機能:ダッシュ ここまで
+
         bird.update(sum_mv, screen)
+        stamina.update(dashing, bird, screen)  # 追加機能:ダッシュ
 
         # 鬼に見つかるか，触れたら終了
         if caught or bird.rect.colliderect(oni.rect.inflate(-40, -40)):

@@ -217,13 +217,16 @@ class Result:
     """
     勝敗の表示に関するクラス
     """
-    def __init__(self, clear: bool):
+    def __init__(self, clear: bool, timeup:bool = False):
         """
         勝敗に合わせて画像と文字を決める
-        引数 clear：クリアしたならTrue
+        引数1 clear：クリアしたならTrue
+        引数2 timeup：時間切れならTrue
         """
         if clear:
             num, self.text = 6, "タッチ成功！"
+        elif timeup:
+            num, self.text = 8, "時間切れ！"
         else:
             num, self.text = 8, "みつかった！"
         self.image = pg.transform.rotozoom(
@@ -243,6 +246,43 @@ class Result:
         center = (self.rect.centerx, self.rect.top + 250)
         screen.blit(self.image, self.image.get_rect(center=center))
 
+class Timelimit:
+    """
+    制限時間に関するクラス
+    """
+    def __init__(self, sec: int):
+        """
+        制限時間をフレーム数で持つ
+        引数 sec : 制限時間（秒）
+        """
+        self.max = sec * 60
+        self.tmr = self.max
+
+    def update(self, screen: pg.Surface):
+        """
+        残り時間を1フレームずつ減らし, ゲージとカウントダウンを表示する
+        引数 screen:画面surface
+        """
+        self.tmr -= 1
+        rate = self.tmr / self.max  # 残り時間の割合
+        if rate > 0.5:
+            color = (60, 180, 75)  # 緑
+        elif rate > 0.2:
+            color = (240, 190, 30)  # 黄
+        else:
+            color = (220, 40, 40)  # 赤
+
+        frame = pg.Rect(1000, 24, 140, 28)  # 右上のゲージの枠
+        pg.draw.rect(screen, (255, 255, 255), frame)
+        pg.draw.rect(screen, color,
+                     (frame.left, frame.top, int(frame.width * rate), frame.height))
+        pg.draw.rect(screen, (30, 40, 90), frame, 4)
+
+        sec = (self.tmr + 59) // 60  # 端数は切り上げ
+        draw_text(screen, f"残り{sec}秒", 28, color, (930, 38))
+        if 0 < sec <= 5:  # 残り5秒からは中央に大きく数字を出す
+            draw_text(screen, str(sec), 160, (220, 40, 40), FIELD.center)
+
 
 def main():
     pg.display.set_caption("こうかとんがころんだ")
@@ -251,6 +291,7 @@ def main():
     bird = Bird()
     oni = Oni()
     clock = pg.time.Clock()
+    timelimit = Timelimit(30)
 
     while True:
         key_lst = pg.key.get_pressed()
@@ -275,6 +316,14 @@ def main():
             time.sleep(3)
             return
 
+        #時間切れで終了
+        if timelimit.tmr <= 0:
+            Result(False, True).update(screen)
+            pg.display.update()
+            time.sleep(3)
+            return
+
+        timelimit.update(screen)
         pg.display.update()
         clock.tick(60)
 

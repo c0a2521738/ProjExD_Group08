@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import sys
@@ -127,6 +128,7 @@ class Bird:
         self.rect = self.image.get_rect()
         self.rect.midleft = (FIELD.left + 10, FIELD.centery)
         self.speed = 2
+        self.stun_timer = 0 # 硬直時間の設定
 
     def get_mv(self, key_lst: list[bool]) -> list[int]:
         """
@@ -135,6 +137,9 @@ class Bird:
         戻り値：横方向と縦方向の向き
         """
         sum_mv = [0, 0]
+        if self.stun_timer > 0: 
+            sum_mv = [0, 0]
+            return sum_mv
         for k, mv in __class__.delta.items():
             if key_lst[k]:
                 sum_mv[0] += mv[0]
@@ -147,6 +152,8 @@ class Bird:
         引数1 sum_mv：横方向と縦方向の向き
         引数2 screen：画面Surface
         """
+        if self.stun_timer > 0:
+            self.stun_timer -= 1
         if sum_mv[0] != 0:
             self.image = self.imgs[sum_mv[0]]
         self.rect.move_ip(self.speed*sum_mv[0], self.speed*sum_mv[1])
@@ -243,6 +250,29 @@ class Result:
         center = (self.rect.centerx, self.rect.top + 250)
         screen.blit(self.image, self.image.get_rect(center=center))
 
+class Life:
+    """
+    残機に関係するクラス
+    """
+    def __init__(self,num: int ):
+        """
+        画像surfaceを生成する
+        引数 num：初期残機数
+        """
+        self.num = num
+        self.img = pg.transform.rotozoom(pg.image.load("img/5.png"), 0, 0.8)
+        self.img = pg.transform.flip(self.img, True, False)
+        self.img.set_colorkey((0, 0, 0))
+      
+    def update(self, screen:pg.surface):
+        """
+        残機数の数だけ，こうかとんを画面右下に並べて描画する
+        引数 screen：画面Surface
+        """
+        for i in range(self.num):
+            center = (WIDTH - 50 -55 * i, HEIGHT - 40)
+            screen.blit(self.img, self.img.get_rect(center=center))
+
 
 def main():
     pg.display.set_caption("こうかとんがころんだ")
@@ -251,6 +281,7 @@ def main():
     bird = Bird()
     oni = Oni()
     clock = pg.time.Clock()
+    life = Life(3)
 
     while True:
         key_lst = pg.key.get_pressed()
@@ -262,15 +293,26 @@ def main():
         screen.blit(field.image, (0, 0))
         oni.update(screen)
 
+        #硬直中でない、鬼が見ているときに動いたらアウト
         sum_mv = bird.get_mv(key_lst)
-        caught = oni.state == "look" and sum_mv != [0, 0]
+        caught = bird.stun_timer == 0  and oni.state == "look" and sum_mv != [0, 0]
         if caught:  # 見つかったら，その場から動かさない
             sum_mv = [0, 0]
-        bird.update(sum_mv, screen)
+            life.num -= 1
+            bird.stun_timer = 120
 
-        # 鬼に見つかるか，触れたら終了
-        if caught or bird.rect.colliderect(oni.rect.inflate(-40, -40)):
-            Result(not caught).update(screen)
+        bird.update(sum_mv, screen)
+        life.update(screen)
+
+        # 鬼に触れたらクリア，残機がなくなったら失敗
+        result = None
+        if bird.rect.colliderect(oni.rect.inflate(-40, -40)):
+            result = Result(True)
+        elif life.num <= 0:
+            result = Result(False)
+
+        if result:
+            result.update(screen)
             pg.display.update()
             time.sleep(3)
             return
